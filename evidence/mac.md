@@ -47,3 +47,9 @@ The base tag and repositories can change. Rescan any newly built image before re
 ## Updated deployment
 
 The first startup check returned 502. A subsequent POST returned 401. After clearing inherited ALICE, BOB and OPS variables, recreating the four services with TAG=secure and waiting for startup, the smoke job reached done. The attached excerpt omits repeated polling lines. Startup scripts now clear inherited credentials and the smoke test retries transient readiness failures on the read-only ops route before submitting a job.
+
+## Original files
+
+[First dashboard](mac-run1.png) · [Second dashboard](mac-run2.png) · [Original filtered Trivy output](trivy-final.txt)
+
+Dashboard crops preserve the Mac capture values and omit the adjacent terminal. These are from the initial version. The newer Linux comparison and CI artifacts refer to a different build.

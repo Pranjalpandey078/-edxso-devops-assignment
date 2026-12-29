@@ -7,14 +7,17 @@ digraph system {
  api [label="Flask + Waitress\nOwnership and credit reservations"]
  db [label="Private SQLite WAL\nJobs and credit state",shape=cylinder,fillcolor="#087866"]
  worker [label="Worker  ·  25 slots\n30 s simulated renders"]
- queue [label="Durable queue\nQueued rows + leases",fillcolor="#087866"]
+ queue [label="Redis sorted set\nJob IDs by enqueue time",fillcolor="#087866"]
  monitor [label="Operator dashboard\n2 s refresh"]
  watch [label="Watcher\n10 s check → JSON logs"]
  browser -> edgegw -> api
  monitor -> edgegw [label="  /ops"]
  watch -> api [label="  internal /ops"]
  api -> db [label="  submit / read"]
- db -> queue [label="  same table",style=dashed,dir=none]
+ api -> queue [label="  publish after commit"]
+ probe [label="Chromium probe\nClick every minute"]
+ probe -> edgegw
+ probe -> api [label="  health result"]
  queue -> worker [label="  claim"]
  worker -> db [label="  finish + heartbeat"]
 }

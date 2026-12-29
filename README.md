@@ -1,70 +1,62 @@
-# Frame | Asynchronous video generation demo
+# Frame | Background rendering and credit safety
 
-A fictional studio accepts a render request immediately, waits 30 seconds in a separate worker and spends one credit only when the job succeeds. It does not create an actual video. All data is synthetic. Local use only.
+A fictional video studio returns a job ID immediately. A separate worker simulates a 30–90 second render, then settles one credit on success. There is no video file or paid API.
 
-![Live queue alert](evidence/load.png)
+[CI results](https://github.com/Pranjalpandey078/-edxso-devops-assignment/actions/workflows/check.yml) · [Architecture](docs/system.png) · [Security boundaries](docs/security.png) · [AI disclosure](docs/AI.md)
 
-If frame:secure is already present from the local Trivy check, use `sh verify-secure.sh` to run that exact image on port 9090 and record the smoke test. For a fresh build follow the steps below.
+![Queue threshold during a local burst](evidence/load.png)
 
-## Start on a Mac
+## Run the current revision
 
-Open Docker Desktop and run `sh start.sh` for setup and a smoke test. Alternatively, run these commands from the extracted repository. Use a fresh directory with no existing .env.
+Use Docker Desktop or Docker Engine with Compose v2, a POSIX shell, OpenSSL, curl and Python 3. Run from the repository root. The first start builds a separate Chromium image. Leave port 9090 free.
 
 ```sh
-sh keys.sh
-docker compose build api && docker compose up -d --no-build
+sh start.sh
 docker compose ps
-sh smoke.sh
+docker compose logs --tail=10 probe watcher
 ```
 
-Open [the studio](http://127.0.0.1:9090/) and click Continue. Open the private .env locally. Paste only the value after ALICE= into the user field. Click Generate video. Open [the dashboard](http://127.0.0.1:9090/dashboard) and use the OPS value. Do not share .env or include tokens in screenshots. BOB is a second fictional user. Stop with docker compose down.
+Open [the studio](http://127.0.0.1:9090/) and click Continue. Copy just the ALICE value from the local .env into the token field. Click Generate video. In [the dashboard](http://127.0.0.1:9090/dashboard) enter the OPS value. BOB is a second user. PROBE belongs to the internal browser. Never commit .env or share its contents. The setup script adds missing keys to an older .env. Keep existing valid keys. Do not copy blank placeholders over them.
 
-## Run without Docker
+The dashboard polls every two seconds. Choose **Enable desktop alerts** and grant permission to see alert transitions while the dashboard is connected. The independent watcher logs changes every ten seconds. The browser runs every minute and uses its own test identity. Its jobs and controlled failure jobs are excluded from customer job totals. Their HTTP activity can appear in traffic counters.
 
-Use Python 3.12. Generate .env only if it does not exist. In the project directory run the following in a terminal and leave it open. The direct server listens on port 8080 and omits Nginx and the confirmation page.
+## Verify a failed render
+
+Wait until user jobs are idle. The internal demonstration is off by default and inaccessible through Nginx. Run these commands in the same shell on a local demo only.
+
+```sh
+FAILURE_DEMO=1 sh start.sh
+docker compose exec -T api python failure_demo.py
+FAILURE_DEMO=0 sh start.sh
+```
+
+The demo holds one fictional credit, forces three two-second failures on its own account and checks that the balance returns to 100. The setup smoke test also runs a normal job on ALICE on each start. [Recorded failure and refund](evidence/failure.txt). Stop the stack with `docker compose down`. The named volume persists.
+
+## Queue contract
+
+POST /api/generate accepts an empty body, a bearer token and an Idempotency-Key of 8–80 letters, digits, underscores or hyphens. It returns HTTP 202 with an id. GET /api/jobs/{id} returns the owner's status. Reuse the same key on retry. Reloading the page loses the browser's in-memory request key.
+
+SQLite serializes the quota check and reservation in one transaction. Each account starts with 100 credits. Queued and running rows hold credits, done rows spend them, and failed rows release them. A unique owner/key pair prevents double charging. Redis orders committed job IDs by enqueue time. The worker pops an ID, then claims its row atomically. Every five seconds it repairs missed publishes and expired leases from SQLite. Redis data can be rebuilt. On broker errors the worker can use SQLite directly.
+
+A lease lasts 110 seconds. The attempt number fences late completions. The next available sweep releases abandoned holds after three failed attempts or 15 minutes in the queue. Recovery requires a running worker. The single-host database and simulated renderer are deliberate constraints. A paid integration would also require provider-side idempotency and a separate settlement ledger.
+
+## Checks and evidence
+
+- [Load comparison and reproduction](docs/load.md) and [original Mac dashboard evidence](evidence/mac.md)
+- [Browser incident test](evidence/probe.txt), [Nginx quota test](evidence/edge.txt), [dashboard after recovery](evidence/monitor.png)
+- [Security findings](docs/security.md), [risk matrix](docs/risk.png), [original Mac scan](evidence/trivy-final.txt)
+- [Incident postmortem](docs/postmortem.pdf), [deployment and incident runbook](docs/runbook.md)
+- [Unit results](evidence/tests.txt) and [updated integration trace](evidence/integration.txt)
+
+For local tests use a fresh virtual environment with Python 3.12. The unit tests use temporary databases and synthetic keys. The edge check expects a running local stack. Run it after ten seconds without other page requests.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-test -f .env || sh keys.sh
-set -a
-. ./.env
-set +a
-python app.py
-```
-
-In another terminal run .venv/bin/python worker.py from the same directory. For the watcher use the same environment export steps as the API and run python watcher.py. The native database defaults to studio.db. Compose uses /data/studio.db on a named volume. DB overrides this path in native runs. SLOTS defaults to 25 and SECONDS_PER_JOB accepts 30 through 90.
-
-## Why a database queue?
-
-The reservation and queue entry share one SQLite transaction. POST /api/generate takes a bearer token, an empty body and an Idempotency-Key of 8 to 80 letters, digits, underscores or hyphens. It returns 202 with an id. GET /api/jobs/{id} returns state and attempt for the owner. Keep the same key on transport retry. A browser reload loses the in-memory key.
-
-Each user starts with 100 credits. Queued and running rows reserve one each. Done rows count as spent. Failed rows count as neither. A unique owner/key index returns the original ID on retry. BEGIN IMMEDIATE serializes credit checks. A worker claims the oldest row and grants a 110-second lease. The attempt number fences late completions. After three unsuccessful attempts or 15 minutes waiting, the next worker sweep releases the hold. If the worker is down, reconciliation waits for restart. This model suits a single-host demo. A real provider also needs an idempotent external operation and a durable settlement ledger.
-
-## Reproduce checks
-
-In an activated virtual environment with app packages installed, run the following. Use a separate copy for the benchmark because it replaces raw evidence. Stop any local stack first.
-
-```sh
 python -m unittest discover -s tests -v
-PYTHONPATH=. python tests/controls.py
 python tests/summary.py
-pip install locust==2.48.0
-sh benchmark.sh
-python tests/summary.py
+python tests/edge_check.py
 ```
 
-## Review guide
-
-- [System diagram](docs/system.png) and [trust boundaries](docs/security.png)
-- [Dashboard after the alert cleared](evidence/monitor.png) and [job trace](evidence/trace.jsonl)
-- [50-user comparison](docs/load.md) and [test results](evidence/tests.txt)
-- [Security findings and retests](docs/security.md) and [visual assessment](docs/risk.png)
-- [Three-page fictional incident review](docs/postmortem.pdf)
-- [Deployment, rollback and incident response](docs/runbook.md)
-- [AI assistance and candidate verification](docs/AI.md)
-
-## Verification status
-
-The local API, worker, watcher and browser flow ran in a Linux sandbox. Nginx 1.28.0 was tested with the upstream service name replaced by the loopback address. Browser logs show the confirmation, POST, polling and completion. Screenshots came from a separate live 25-slot run. Compose v2.39.4 config validation passed. The original deployment ran on Docker Desktop. See [Mac results](evidence/mac.md) and [AI disclosure](docs/AI.md). The upgraded image passed the [Compose smoke test](evidence/secure-smoke.txt) on the Mac. [View the latest GitHub Actions checks](https://github.com/Pranjalpandey078/-edxso-devops-assignment/actions/workflows/check.yml).
+For the load script install locust==2.48.0 in that environment. See the load report for setup. The original Mac image predates the Redis and browser changes. Use current CI artifacts for current builds.

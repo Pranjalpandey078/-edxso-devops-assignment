@@ -1,4 +1,4 @@
-"""Bounded regression checks on in-process fictional content only."""
+"""Historical direct Flask comparison. Current asset limits apply only at Nginx."""
 
 from collections import Counter
 import os

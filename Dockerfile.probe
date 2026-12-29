@@ -1,7 +1,8 @@
-FROM python:3.12-slim
-ENV PYTHONUNBUFFERED=1 PLAYWRIGHT_BROWSERS_PATH=/opt/browsers HOME=/tmp
-RUN pip install --no-cache-dir playwright==1.55.0 && playwright install --with-deps chromium --only-shell
+FROM node:24-alpine
+RUN apk upgrade --no-cache && apk add --no-cache chromium
 WORKDIR /srv
-COPY probe.py .
-USER 10002:10002
-CMD ["python","probe.py"]
+RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund playwright-core@1.55.0 && npm cache clean --force
+COPY probe.mjs .
+ENV BROWSER=/usr/bin/chromium HOME=/tmp
+USER node
+CMD ["node","probe.mjs"]

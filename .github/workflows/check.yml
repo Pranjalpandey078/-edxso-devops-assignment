@@ -41,7 +41,7 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           output: trivy-browser.txt
-          exit-code: "0"
+          exit-code: "1"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

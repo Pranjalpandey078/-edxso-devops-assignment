@@ -1,8 +1,13 @@
-FROM node:24-alpine
-RUN apk upgrade --no-cache && apk add --no-cache chromium
+FROM node:24-alpine AS tools
+WORKDIR /build
+RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+
+FROM alpine:3.25
+RUN apk upgrade --no-cache && apk add --no-cache chromium nodejs \
+    && adduser -D -u 10002 monitor
 WORKDIR /srv
-RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund playwright-core@1.55.0 && npm cache clean --force
+COPY --from=tools /build/node_modules ./node_modules
 COPY probe.mjs .
-ENV BROWSER=/usr/bin/chromium HOME=/tmp
-USER node
+ENV BROWSER=/usr/bin/chromium HOME=/home/monitor
+USER monitor
 CMD ["node","probe.mjs"]

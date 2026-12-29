@@ -3,6 +3,8 @@ set -eu
 set -a
 . ./.env
 set +a
+unset PROBE
+export SECONDS_PER_JOB=30
 temp=$(mktemp -d)
 trap 'kill ${api:-} ${worker:-} 2>/dev/null || true' EXIT
 for SLOTS in 10 25; do

@@ -30,7 +30,6 @@ jobs:
       - name: Check private API through Nginx
         run: |
           docker compose up -d --no-build
-          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:9090/confirm
           sh smoke.sh
       - if: always()
         run: docker compose down

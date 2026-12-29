@@ -1,0 +1,15 @@
+digraph boundaries {
+ graph [bgcolor="#f5f8fa",pad=0.3,ranksep=0.5, nodesep=0.4,fontname="Helvetica",fontsize=19,label="FRAME   /   Trust boundaries",labelloc=t]
+ node [shape=box,style="rounded,filled",fillcolor="#16324a",color="#16324a",fontcolor=white,fontname="Helvetica",margin="0.24,0.14"]
+ edge [color="#33677e",fontname="Helvetica",fontsize=11]
+ client [label="Untrusted browser\nPublic JS + user token"]
+ ops [label="Operator browser\nSeparate read-only role"]
+ subgraph cluster_edge {label="Loopback only";color="#84a9ba";gw [label="Nginx\nRoute filter + limits + confirmation",fillcolor="#087866"]}
+ subgraph cluster_private {label="Internal network"; color="#84a9ba";
+ auth [label="API guard\nRole + owner checks"];watch [label="Watcher\nOPS token only"]; worker [label="Worker\nNo web tokens"]
+ db [label="Local volume  /  UID 10001\nAPI and worker read/write",fillcolor="#975222"]
+ }
+ client -> gw; ops -> gw; gw -> auth [label="  HTTP"];watch -> auth [label="  /ops"];auth -> db;worker -> db
+ ci [label="Build boundary\nCI checks → image",fillcolor="#475974"]
+ ci -> worker [style=dashed,label="  code only"]
+}

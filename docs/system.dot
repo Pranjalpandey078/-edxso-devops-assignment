@@ -1,0 +1,20 @@
+digraph system {
+ graph [rankdir=TB, bgcolor="#f5f8fa",pad=0.35, nodesep=0.5,ranksep=0.55,fontname="Helvetica",fontsize=20,label="FRAME   /   Render pipeline",labelloc=t]
+ node [shape=box,style="rounded,filled",fillcolor="#17334b",fontcolor=white,color="#17334b",fontname="Helvetica",margin="0.25,0.15"]
+ edge [color="#537384",fontname="Helvetica",fontsize=11]
+ browser [label="Browser\nGenerate + poll status"]
+ edgegw [label="Nginx  ·  127.0.0.1:9090\nRoutes, size and rate checks"]
+ api [label="Flask + Waitress\nOwnership and credit reservations"]
+ db [label="Private SQLite WAL\nJobs and credit state",shape=cylinder,fillcolor="#087866"]
+ worker [label="Worker  ·  25 slots\n30 s simulated renders"]
+ queue [label="Durable queue\nQueued rows + leases",fillcolor="#087866"]
+ monitor [label="Operator dashboard\n2 s refresh"]
+ watch [label="Watcher\n10 s check → JSON logs"]
+ browser -> edgegw -> api
+ monitor -> edgegw [label="  /ops"]
+ watch -> api [label="  internal /ops"]
+ api -> db [label="  submit / read"]
+ db -> queue [label="  same table",style=dashed,dir=none]
+ queue -> worker [label="  claim"]
+ worker -> db [label="  finish + heartbeat"]
+}

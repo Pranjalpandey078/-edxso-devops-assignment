@@ -1,0 +1,25 @@
+GET /
+GET /confirm
+POST /confirm
+GET /
+GET /style.css
+GET /client.js
+POST /api/generate
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+GET /api/jobs/be752d9e26464e7eae3c3367f746aad4
+be752d9e26464e7eae3c3367f746aad4 · done · attempt 1

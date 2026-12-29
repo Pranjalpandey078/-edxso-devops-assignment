@@ -1,0 +1,15 @@
+digraph risk {
+graph [bgcolor="#f5f8fa",pad=0.25]
+node [shape=plain,fontname="Helvetica"]
+matrix [label=<
+<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="3" CELLPADDING="15" BGCOLOR="#dbe6ea">
+<TR><TD COLSPAN="4" BGCOLOR="#17334b"><FONT COLOR="white" POINT-SIZE="20">FRAME    /    Security checks and residual risk</FONT></TD></TR>
+<TR BGCOLOR="#bfdad9"><TD>ASSET</TD><TD>THREAT</TD><TD>CONTROL</TD><TD>EVIDENCE</TD></TR>
+<TR BGCOLOR="white"><TD>Job data</TD><TD>Cross-user read</TD><TD>Owner predicate</TD><TD BGCOLOR="#bbebdb">Roles test · 404</TD></TR>
+<TR BGCOLOR="white"><TD>Credits</TD><TD>Duplicate debit</TD><TD>Unique user + key</TD><TD BGCOLOR="#bbebdb">12 calls · one ID</TD></TR>
+<TR BGCOLOR="white"><TD>Public assets</TD><TD>Bulk reads</TD><TD>10 s quota</TD><TD BGCOLOR="#bbebdb">5 blocked after fix</TD></TR>
+<TR BGCOLOR="white"><TD>Page URL</TD><TD>Referrer exposure</TD><TD>no-referrer</TD><TD BGCOLOR="#bbebdb">Header retest</TD></TR>
+<TR BGCOLOR="white"><TD>Database</TD><TD>Compromised worker</TD><TD>Private volume</TD><TD BGCOLOR="#ffdfb6">Shared write access</TD></TR>
+<TR BGCOLOR="white"><TD>Image</TD><TD>Vulnerable packages</TD><TD>Local Trivy scan</TD><TD BGCOLOR="#bbebdb">0 HIGH or CRITICAL</TD></TR>
+</TABLE>>]
+}

@@ -1,0 +1,43 @@
+x-base: &base
+  image: frame:${TAG:-dev}
+  pull_policy: never
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [inside]
+services:
+  api:
+    build: .
+    <<: *base
+    environment:
+      BIND: 0.0.0.0
+      ALICE: ${ALICE:?run sh keys.sh}
+      BOB: ${BOB:?run sh keys.sh}
+      OPS: ${OPS:?run sh keys.sh}
+    volumes: [data:/data]
+  worker:
+    <<: *base
+    command: ["python", "worker.py"]
+    environment:
+      SLOTS: ${SLOTS:-25}
+      SECONDS_PER_JOB: ${SECONDS_PER_JOB:-30}
+    volumes: [data:/data]
+  watcher:
+    <<: *base
+    command: ["python", "watcher.py"]
+    environment:
+      OPS: ${OPS:?run sh keys.sh}
+      MONITOR_URL: http://api:8080/ops
+  edge:
+    image: nginx:stable-alpine
+    ports: ["127.0.0.1:9090:8081"]
+    depends_on: [api]
+    networks: [inside, front]
+    volumes: ["./edge.conf:/etc/nginx/conf.d/default.conf:ro"]
+networks:
+  inside:
+    internal: true
+  front: {}
+volumes:
+  data: {}

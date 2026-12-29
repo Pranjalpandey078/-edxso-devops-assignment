@@ -1,0 +1,2 @@
+Referrer-Policy: no-referrer
+24 local demo asset reads: {200: 19, 429: 5}

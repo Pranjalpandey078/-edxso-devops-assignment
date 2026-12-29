@@ -1,0 +1,10 @@
+.env
+*.db*
+__pycache__/
+.venv/
+*.log
+.DS_Store
+.git
+evidence
+docs
+tests

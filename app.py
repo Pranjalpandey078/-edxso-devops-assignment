@@ -6,7 +6,8 @@ import time
 from collections import defaultdict, deque
 from pathlib import Path
 
-from flask import Flask, g, jsonify, request, send_from_directory
+from dispatch import publish
+from flask import redirect, session, Flask, g, jsonify, request, send_from_directory
 from waitress import serve
 
 from store import db, init, log, submit
@@ -17,6 +18,14 @@ keys = {name: os.environ[name] for name in ("ALICE", "BOB", "OPS")}
 if len(set(keys.values())) != 3 or min(map(len, keys.values())) < 24:
     raise ValueError("Use three distinct random keys")
 
+if os.getenv("PROBE"):
+    keys["PROBE"] = os.environ["PROBE"]
+    if len(set(keys.values())) != 4 or len(keys["PROBE"]) < 24:
+        raise ValueError("Invalid probe credential")
+app.secret_key = secrets.token_bytes(32)
+app.config.update(SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_HTTPONLY=True)
+probe_at = time.time()
+probe_status = "pending" if "PROBE" in keys else "disabled"
 lock = threading.Lock()
 events = deque(maxlen=10000)
 limits = defaultdict(deque)
@@ -37,10 +46,14 @@ def allow(identity, count, now):
 def guard():
     g.start = time.monotonic()
     g.trace = secrets.token_hex(8)
-    if request.path in ("/", "/client.js", "/style.css", "/dashboard", "/dashboard.js"):
-        with lock:
-            if not allow(("page", request.remote_addr), 20, g.start):
-                return "Too many asset requests. Wait ten seconds.", 429
+    if request.path in (
+        "/",
+        "/confirm",
+        "/client.js",
+        "/style.css",
+        "/dashboard",
+        "/dashboard.js",
+    ):
         return
     if request.method not in ("GET", "POST") or request.query_string:
         return "", 400
@@ -58,6 +71,12 @@ def guard():
             return "", 429
     if not g.user:
         return "", 401
+    if request.path == "/internal/probe":
+        return None if g.user == "PROBE" else ("", 403)
+    if request.path == "/internal/failure":
+        return (
+            None if g.user == "OPS" and os.getenv("FAILURE_DEMO") == "1" else ("", 403)
+        )
     if (request.path == "/ops") != (g.user == "OPS"):
         return "", 403
 
@@ -88,12 +107,65 @@ def observe(response):
     return response
 
 
+@app.route("/confirm", methods=["GET", "POST"])
+def confirm():
+    if request.method == "GET":
+        nonce = secrets.token_urlsafe(24)
+        session["challenge"] = [nonce, time.time()]
+        return f'<title>Studio</title><form method="post"><input type="hidden" name="nonce" value="{nonce}"><button>Continue to demo studio</button></form>'
+    nonce, issued = session.pop("challenge", ["", 0])
+    if time.time() - issued > 60 or not secrets.compare_digest(
+        nonce.encode(), request.form.get("nonce", "").encode()
+    ):
+        return "Confirmation expired. Reload this page.", 403
+    session["until"] = time.time() + 600
+    return redirect("/", code=303)
+
+
+@app.post("/internal/probe")
+def record_probe():
+    global probe_status, probe_at
+    result = request.get_data()
+    if result not in (b"pass", b"fail"):
+        return "", 400
+    probe_status, probe_at = result.decode(), time.time()
+    return "", 204
+
+
+@app.route("/internal/failure", methods=["GET", "POST"])
+def failure_demo():
+    if request.method == "POST":
+        g.job = submit("FAIL_DEMO", secrets.token_hex(12))
+        if not g.job:
+            return "", 409
+        publish(g.job)
+        return jsonify(id=g.job), 202
+    with db() as c:
+        row = c.execute(
+            "SELECT id,state,attempt FROM jobs WHERE owner='FAIL_DEMO' ORDER BY created DESC LIMIT 1"
+        ).fetchone()
+        held = c.execute(
+            "SELECT count(*) FROM jobs WHERE owner='FAIL_DEMO' AND state IN ('queued','running')"
+        ).fetchone()[0]
+        spent = c.execute(
+            "SELECT count(*) FROM jobs WHERE owner='FAIL_DEMO' AND state='done'"
+        ).fetchone()[0]
+    return jsonify(
+        available=100 - held - spent,
+        held=held,
+        spent=spent,
+        latest=dict(row) if row else None,
+    )
+
+
 @app.get("/")
 @app.get("/dashboard")
 @app.get("/client.js")
 @app.get("/dashboard.js")
 @app.get("/style.css")
 def page():
+    if request.path == "/" and session.get("until", 0) < time.time():
+        return redirect("/confirm")
     name = {"/": "index.html", "/dashboard": "dashboard.html"}.get(
         request.path, request.path[1:]
     )
@@ -108,6 +180,7 @@ def generate():
     g.job = submit(g.user, key)
     if not g.job:
         return jsonify(error="No credits available"), 409
+    publish(g.job)
     return jsonify(id=g.job), 202
 
 
@@ -127,7 +200,11 @@ def status(job):
 def metrics():
     now = time.time()
     with db() as c:
-        counts = dict(c.execute("SELECT state,count(*) FROM jobs GROUP BY state"))
+        counts = dict(
+            c.execute(
+                "SELECT state,count(*) FROM jobs WHERE owner NOT IN ('PROBE','FAIL_DEMO') GROUP BY state"
+            )
+        )
         beat = c.execute("SELECT max(beat) FROM pulse").fetchone()[0] or 0
     with lock:
         recent = [(s, m) for t, s, m in events if now - t < 60]
@@ -139,12 +216,10 @@ def metrics():
         counts.get(s, 0) for s in ("queued", "running", "done", "failed")
     ]
     healthy = now - beat < 10
-    # Check the exact frontend route, even when broken requests never reach this API.
-    route_ok = (web / "client.js").read_text().count(
-        "const endpoint = '/api/generate';"
-    ) == 1
+    stale = "PROBE" in keys and now - probe_at > 150
     alarms = {
-        "Frontend route mismatch": not route_ok,
+        "Browser generation failed": probe_status == "fail",
+        "Browser probe missing": stale,
         "Worker offline": not healthy,
         "Queue above 15": queued > 15,
         "API server errors": errors > 0,
@@ -153,6 +228,7 @@ def metrics():
         "Traffic throttled": blocked > 0,
     }
     return jsonify(
+        probe="stale" if stale else probe_status,
         queued=queued,
         running=running,
         done=done,

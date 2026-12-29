@@ -6,7 +6,7 @@ let key;
 form.onsubmit = async event => {
   event.preventDefault();
   button.disabled = true;
-  key ||= crypto.randomUUID();
+  key ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   const headers = {Authorization:'Bearer '+form.querySelector('input').value};
   try {
     const reply = await fetch(endpoint, {method:'POST', headers:{...headers,'Idempotency-Key':key}});

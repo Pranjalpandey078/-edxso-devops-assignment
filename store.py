@@ -47,7 +47,17 @@ def submit(owner, key):
         used = c.execute(
             "SELECT count(*) FROM jobs WHERE owner=? AND state!='failed'", (owner,)
         ).fetchone()[0]
-        if used >= 100:
+        if owner == "PROBE":
+            c.execute(
+                "DELETE FROM jobs WHERE owner='PROBE' AND finished < ?",
+                (time.time() - 3600,),
+            )
+            if c.execute(
+                "SELECT 1 FROM jobs WHERE owner='PROBE' AND created>?",
+                (time.time() - 40,),
+            ).fetchone():
+                return None
+        elif used >= 100:
             return None
         job = uuid.uuid4().hex
         c.execute(
@@ -57,7 +67,7 @@ def submit(owner, key):
         return job
 
 
-def claim():
+def claim(preferred=None):
     now = time.time()
     with db(True) as c:
         c.execute(
@@ -73,9 +83,9 @@ def claim():
         )
         return c.execute(
             """UPDATE jobs SET state='running', attempt=attempt+1, lease=?
-            WHERE id=(SELECT id FROM jobs WHERE state='queued' ORDER BY created LIMIT 1)
+            WHERE id=(SELECT id FROM jobs WHERE state='queued' AND (? IS NULL OR id=?) ORDER BY created LIMIT 1)
             RETURNING id, attempt""",
-            (now + 110,),
+            (now + 110, preferred, preferred),
         ).fetchone()
 
 

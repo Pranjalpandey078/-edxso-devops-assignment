@@ -2,12 +2,24 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from store import claim, db, finish, init, log
+from dispatch import take, publish
+from store import db, finish, init, log
 
 
 def render(job, attempt):
     log("started", job=job, attempt=attempt)
     try:
+        with db() as c:
+            demo = (
+                c.execute("SELECT owner FROM jobs WHERE id=?", (job,)).fetchone()[0]
+                == "FAIL_DEMO"
+            )
+        if demo:
+            time.sleep(2)
+            finish(job, attempt, False)
+            if attempt < 3:
+                publish(job)
+            return
         time.sleep(delay)
     except Exception:
         finish(job, attempt, False)
@@ -32,7 +44,7 @@ if __name__ == "__main__":
                     if task.exception():
                         log("worker_error", reason=type(task.exception()).__name__)
             while len(active) < slots:
-                row = claim()
+                row = take()
                 if not row:
                     break
                 active.add(pool.submit(render, *row))

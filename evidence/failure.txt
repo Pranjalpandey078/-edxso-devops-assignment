@@ -1,0 +1,7 @@
+Initial credits 100
+{"available": 99, "held": 1, "latest": {"attempt": 0, "id": "da0261ac6d65404a8a7cba642d9de332", "state": "queued"}, "spent": 0}
+{"available": 99, "held": 1, "latest": {"attempt": 1, "id": "da0261ac6d65404a8a7cba642d9de332", "state": "running"}, "spent": 0}
+{"available": 99, "held": 1, "latest": {"attempt": 2, "id": "da0261ac6d65404a8a7cba642d9de332", "state": "running"}, "spent": 0}
+{"available": 99, "held": 1, "latest": {"attempt": 3, "id": "da0261ac6d65404a8a7cba642d9de332", "state": "running"}, "spent": 0}
+{"available": 100, "held": 0, "latest": {"attempt": 3, "id": "da0261ac6d65404a8a7cba642d9de332", "state": "failed"}, "spent": 0}
+PASS: three attempts, no charge, hold released

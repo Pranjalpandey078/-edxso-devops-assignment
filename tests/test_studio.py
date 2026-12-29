@@ -6,7 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-for name in ("ALICE", "BOB", "OPS"):
+os.environ.pop("REDIS_URL", None)
+for name in ("ALICE", "BOB", "OPS", "PROBE"):
     os.environ[name] = secrets.token_hex(24)
 
 import app
@@ -83,20 +84,64 @@ class Studio(unittest.TestCase):
                 c.execute("SELECT state FROM jobs").fetchone()[0], "failed"
             )
 
-    def test_release_guard(self):
-        self.assertNotIn(
-            "Frontend route mismatch",
-            self.client.get("/ops", headers=auth("OPS")).json["alerts"],
+    def test_probe_alert_and_recovery(self):
+        def alarms():
+            return self.client.get("/ops", headers=auth("OPS")).json["alerts"]
+
+        self.assertEqual(
+            self.client.post(
+                "/internal/probe", headers=auth("BOB"), data=b"pass"
+            ).status_code,
+            403,
         )
-        with patch.object(
-            Path,
-            "read_text",
-            return_value="const endpoint = 'http://localhost:8000/api';",
-        ):
-            self.assertIn(
-                "Frontend route mismatch",
-                self.client.get("/ops", headers=auth("OPS")).json["alerts"],
+        for result in (b"fail", b"pass"):
+            self.assertEqual(
+                self.client.post(
+                    "/internal/probe", headers=auth("PROBE"), data=result
+                ).status_code,
+                204,
             )
+            self.assertEqual("Browser generation failed" in alarms(), result == b"fail")
+        with patch.object(app, "probe_at", 0):
+            self.assertIn("Browser probe missing", alarms())
+
+    def test_confirmation(self):
+        self.client.set_cookie("demo_check", "yes")
+        self.assertEqual(self.client.get("/").status_code, 302)
+        self.assertEqual(self.client.post("/confirm").status_code, 403)
+        self.client.get("/confirm")
+        with self.client.session_transaction() as sess:
+            nonce = sess["challenge"][0]
+        self.assertEqual(
+            self.client.post("/confirm", data={"nonce": nonce}).status_code, 303
+        )
+        self.assertEqual(
+            self.client.post("/confirm", data={"nonce": nonce}).status_code, 403
+        )
+
+    def test_demo_default_closed(self):
+        with patch.dict(os.environ, {"FAILURE_DEMO": "0"}):
+            self.assertEqual(
+                self.client.post("/internal/failure", headers=auth("OPS")).status_code,
+                403,
+            )
+
+    def test_broker_recovery(self):
+        import dispatch
+        from unittest.mock import MagicMock
+        from redis import RedisError
+
+        job = submit("ALICE", "lost")
+        broker = MagicMock()
+        broker.zpopmin.return_value = [(job, 0)]
+        with (
+            patch.object(dispatch, "broker", broker),
+            patch.object(dispatch, "next_sync", 0),
+        ):
+            self.assertEqual(dispatch.take()["id"], job)
+            self.assertIn(job, broker.zadd.call_args.args[1])
+            broker.zpopmin.side_effect = RedisError()
+            self.assertIsNone(dispatch.take())
 
     def test_browser_assets(self):
         for path in Path("web").iterdir():
@@ -104,12 +149,10 @@ class Studio(unittest.TestCase):
             for secret in app.keys.values():
                 self.assertNotIn(secret, data)
             self.assertNotIn("localhost:", data)
-        r = self.client.get("/")
-        self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
-        r.close()
-        for _ in range(20):
-            r = self.client.get("/client.js")
-            r.close()
+        with self.client.get("/") as r:
+            self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
+        for _ in range(121):
+            r = self.client.get("/api/jobs/missing", headers=auth("ALICE"))
         self.assertEqual(r.status_code, 429)
         self.assertIn(
             "Traffic throttled",

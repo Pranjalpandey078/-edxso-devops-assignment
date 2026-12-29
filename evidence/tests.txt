@@ -1,12 +1,15 @@
+test_broker_recovery (test_studio.Studio.test_broker_recovery) ... ok
 test_browser_assets (test_studio.Studio.test_browser_assets) ... ok
+test_confirmation (test_studio.Studio.test_confirmation) ... ok
+test_demo_default_closed (test_studio.Studio.test_demo_default_closed) ... ok
 test_expired_worker_cannot_charge (test_studio.Studio.test_expired_worker_cannot_charge) ... ok
 test_holds_and_refunds (test_studio.Studio.test_holds_and_refunds) ... ok
 test_parallel_duplicates (test_studio.Studio.test_parallel_duplicates) ... ok
-test_release_guard (test_studio.Studio.test_release_guard) ... ok
+test_probe_alert_and_recovery (test_studio.Studio.test_probe_alert_and_recovery) ... ok
 test_roles (test_studio.Studio.test_roles) ... ok
 test_stale_queue (test_studio.Studio.test_stale_queue) ... ok
 
 ----------------------------------------------------------------------
-Ran 7 tests in 0.148s
+Ran 10 tests in 0.300s
 
 OK

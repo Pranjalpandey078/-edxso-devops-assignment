@@ -1,10 +1,13 @@
 name: Studio checks
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FAILURE_DEMO: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,11 +28,33 @@ jobs:
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: frame:dev
+          scanners: vuln
           severity: HIGH,CRITICAL
+          output: trivy-app.txt
           exit-code: "1"
-      - name: Check private API through Nginx
+      - if: always()
+        run: test ! -f trivy-app.txt || cat trivy-app.txt
+      - run: docker compose build probe
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: frame-browser:dev
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          output: trivy-browser.txt
+          exit-code: "0"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-reports
+          path: trivy-*.txt
+      - name: Verify edge, worker, credit release and scheduled browser
         run: |
           docker compose up -d --no-build
           sh smoke.sh
+          docker compose exec -T api python failure_demo.py
+          docker compose exec -T api python - < tests/ci_probe.py
+          python tests/edge_check.py
+      - if: failure()
+        run: docker compose logs --tail=20 probe worker api
       - if: always()
         run: docker compose down

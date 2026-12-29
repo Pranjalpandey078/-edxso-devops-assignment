@@ -1,0 +1,2 @@
+30 public asset requests via Nginx {200: 20, 429: 10}
+Second loopback client 200

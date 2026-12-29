@@ -12,6 +12,9 @@ services:
     <<: *base
     environment:
       BIND: 0.0.0.0
+      REDIS_URL: redis://queue:6379/0
+      FAILURE_DEMO: ${FAILURE_DEMO:-0}
+      PROBE: ${PROBE:?run sh keys.sh}
       ALICE: ${ALICE:?run sh keys.sh}
       BOB: ${BOB:?run sh keys.sh}
       OPS: ${OPS:?run sh keys.sh}
@@ -21,6 +24,7 @@ services:
     command: ["python", "worker.py"]
     environment:
       SLOTS: ${SLOTS:-25}
+      REDIS_URL: redis://queue:6379/0
       SECONDS_PER_JOB: ${SECONDS_PER_JOB:-30}
     volumes: [data:/data]
   watcher:
@@ -29,6 +33,25 @@ services:
     environment:
       OPS: ${OPS:?run sh keys.sh}
       MONITOR_URL: http://api:8080/ops
+  queue:
+    image: redis:7.4-alpine
+    command: ["redis-server","--save","","--appendonly","no"]
+    restart: unless-stopped
+    networks: [inside]
+  probe:
+    image: frame-browser:dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: Dockerfile.probe
+    restart: unless-stopped
+    depends_on: [edge]
+    networks: [inside]
+    environment:
+      PROBE: ${PROBE:?run sh keys.sh}
+    shm_size: 256mb
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
   edge:
     image: nginx:stable-alpine
     ports: ["127.0.0.1:9090:8081"]

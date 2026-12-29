@@ -4,9 +4,19 @@ cd "$(dirname "$0")"
 . ./.env
 base=http://127.0.0.1:9090
 
-# A running proxy may still be waiting for the API process.
-curl -fsS --retry 8 --retry-delay 2 --retry-connrefused --max-time 5 \
-  "$base/ops" -H "Authorization: Bearer $OPS" >/dev/null
+# Docker can publish a port before the proxy accepts requests.
+# Retry only read-only checks. Never resubmit a render on a transport error.
+attempt=0
+until curl -fsS --max-time 3 "$base/confirm" >/dev/null &&
+      curl -fsS --max-time 3 "$base/ops" -H "Authorization: Bearer $OPS" >/dev/null
+do
+  attempt=$((attempt+1))
+  if [ "$attempt" -ge 20 ]; then
+    echo "Proxy or API not ready. Check edge and api logs." >&2
+    exit 1
+  fi
+  sleep 2
+done
 
 reply=$(curl -fsS --max-time 15 -X POST "$base/api/generate" \
   -H "Authorization: Bearer $ALICE" \
